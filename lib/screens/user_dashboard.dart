@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/requirements_provider.dart';
 import '../models/requirement.dart';
 import '../screens/login_screen.dart';
+import '../models/user.dart' as app_model;
 
 class UserDashboard extends StatefulWidget {
   @override
@@ -68,12 +69,12 @@ class _UserDashboardState extends State<UserDashboard> {
       final auth = Provider.of<AuthProvider>(context, listen: false);
       final reqProvider = Provider.of<RequirementsProvider>(context, listen: false);
 
-      if (auth.currentUser != null && mounted) { // ADDED mounted check
-        reqProvider.loadRequirements(auth.currentUser!.id); // REMOVED await
+      if (auth.currentUser != null && mounted) {
+        reqProvider.loadRequirements(auth.currentUser!.id);
       }
     } catch (e) {
       print('Error loading requirements: $e');
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error loading requirements: $e'),
@@ -104,7 +105,7 @@ class _UserDashboardState extends State<UserDashboard> {
 
   // NEW: Show completion notification
   void _showCompletionNotification(Requirement req) {
-    if (!mounted) return; // ADDED mounted check
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -129,7 +130,7 @@ class _UserDashboardState extends State<UserDashboard> {
 
   // NEW: Show due date notification
   void _showDueDateNotification(Requirement req) {
-    if (!mounted) return; // ADDED mounted check
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -158,7 +159,7 @@ class _UserDashboardState extends State<UserDashboard> {
       final auth = Provider.of<AuthProvider>(context, listen: false);
       await auth.signOut();
 
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => LoginScreen()),
@@ -166,7 +167,7 @@ class _UserDashboardState extends State<UserDashboard> {
         );
       }
     } catch (e) {
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Logout failed: $e'),
@@ -177,6 +178,330 @@ class _UserDashboardState extends State<UserDashboard> {
     }
   }
 
+  // ==================== PROFILE SECTION METHODS ====================
+  
+  Widget _buildProfileSection() {
+    final auth = Provider.of<AuthProvider>(context);
+    final user = auth.currentUser;
+    
+    if (user == null) return SizedBox.shrink();
+    
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.blue[700]!,
+            Colors.purple[600]!,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.1),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Profile Avatar
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ClipOval(
+              child: _buildProfileAvatar(user),
+            ),
+          ),
+          const SizedBox(width: 16),
+          // User Info
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  user.name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.email_outlined,
+                      color: Colors.white70,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        user.email,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    user.role.toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Optional: Edit Profile Button
+          IconButton(
+            onPressed: () => _showProfileOptions(),
+            icon: const Icon(Icons.more_vert, color: Colors.white),
+            tooltip: 'Profile Options',
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Method to show profile options
+  void _showProfileOptions() {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final user = auth.currentUser;
+    
+    if (user == null) return;
+    
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Icon(Icons.person, color: Colors.blue),
+              title: const Text('View Profile'),
+              onTap: () {
+                Navigator.pop(context);
+                _showFullProfileDialog(user);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: const Text('Logout'),
+              onTap: () {
+                Navigator.pop(context);
+                _logout();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Method to show full profile dialog
+  void _showFullProfileDialog(app_model.User user) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Large Avatar
+              Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Colors.blue[600]!, Colors.purple[600]!],
+                  ),
+                ),
+                child: ClipOval(
+                  child: _buildProfileAvatar(user, size: 100),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                user.name,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                user.email,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.blue[50],
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  user.role.toUpperCase(),
+                  style: TextStyle(
+                    color: Colors.blue[700],
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Divider(),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildProfileInfoItem(Icons.calendar_today, 'Member since', '2024'),
+                  _buildProfileInfoItem(Icons.assignment, 'Requirements', '0'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue[700],
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Helper method for profile info items
+  Widget _buildProfileInfoItem(IconData icon, String label, String value) {
+    return Column(
+      children: [
+        Icon(icon, color: Colors.blue[700], size: 24),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.grey[600],
+            fontSize: 10,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Method to build profile avatar (with fallback for Google profile image)
+  Widget _buildProfileAvatar(app_model.User user, {double size = 60}) {
+    // Show initials avatar
+    // Check if user has a photoUrl
+  if (user.photoUrl != null && user.photoUrl!.isNotEmpty) {
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundImage: NetworkImage(user.photoUrl!),
+      onBackgroundImageError: (_, __) => _buildInitialsAvatar(user, size),
+    );
+  }
+  return _buildInitialsAvatar(user, size);
+  }
+
+  // Build initials avatar
+  Widget _buildInitialsAvatar(app_model.User user, double size) {
+    final initials = user.name
+        .split(' ')
+        .map((e) => e.isNotEmpty ? e[0] : '')
+        .take(2)
+        .join()
+        .toUpperCase();
+    
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.3),
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: Text(
+          initials,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: size * 0.4,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ==================== END PROFILE SECTION ====================
+
   // NEW: Delete requirement (only for student-requested)
   Future<void> _deleteRequirement(String requirementId, String requirementName) async {
     final reqProvider = Provider.of<RequirementsProvider>(context, listen: false);
@@ -185,25 +510,24 @@ class _UserDashboardState extends State<UserDashboard> {
       context: context,
       builder: (_) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24), // Flexible padding
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.85, // Responsive max width
-            maxHeight: MediaQuery.of(context).size.height * 0.4, // Prevent too tall
+            maxWidth: MediaQuery.of(context).size.width * 0.85,
+            maxHeight: MediaQuery.of(context).size.height * 0.4,
           ),
-          child: SingleChildScrollView( // Allow scrolling if content is too long
+          child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
-                mainAxisSize: MainAxisSize.min, // Take only needed space
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header
                   Row(
                     children: [
                       Icon(Icons.delete, color: Colors.red, size: 24),
                       SizedBox(width: 8),
-                      Flexible( // Flexible text to prevent overflow
+                      Flexible(
                         child: Text(
                           'Delete Requirement',
                           style: TextStyle(
@@ -216,8 +540,6 @@ class _UserDashboardState extends State<UserDashboard> {
                     ],
                   ),
                   SizedBox(height: 16),
-
-                  // Content
                   Text(
                     'Are you sure you want to delete:',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
@@ -251,12 +573,10 @@ class _UserDashboardState extends State<UserDashboard> {
                     ),
                   ),
                   SizedBox(height: 24),
-
-                  // Actions
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Flexible( // Flexible buttons for small screens
+                      Flexible(
                         child: TextButton(
                           onPressed: () => Navigator.pop(context),
                           style: TextButton.styleFrom(
@@ -324,7 +644,7 @@ class _UserDashboardState extends State<UserDashboard> {
     final Set<String> selectedDocuments = <String>{};
     DateTime? selectedDueDate;
     String? priorityLevel = 'normal';
-    String selectedType = 'other'; // Default type
+    String selectedType = 'other';
 
     showDialog(
       context: context,
@@ -339,7 +659,6 @@ class _UserDashboardState extends State<UserDashboard> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Header
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -358,15 +677,12 @@ class _UserDashboardState extends State<UserDashboard> {
                       ],
                     ),
                   ),
-
-                  // Content
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Requirement Type
                           const Text(
                             'Requirement Type:',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -387,8 +703,6 @@ class _UserDashboardState extends State<UserDashboard> {
                             onChanged: (value) => setState(() => selectedType = value!),
                           ),
                           const SizedBox(height: 16),
-
-                          // Priority Selection
                           const Text(
                             'Priority Level:',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -435,8 +749,6 @@ class _UserDashboardState extends State<UserDashboard> {
                             ),
                           ),
                           const SizedBox(height: 16),
-
-                          // Custom Requirement Input
                           const Text(
                             'Or enter custom requirement:',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -451,7 +763,6 @@ class _UserDashboardState extends State<UserDashboard> {
                             ),
                             maxLines: 2,
                             onChanged: (value) {
-                              // Clear selected documents when typing custom text
                               if (value.isNotEmpty) {
                                 setState(() {
                                   selectedDocuments.clear();
@@ -460,8 +771,6 @@ class _UserDashboardState extends State<UserDashboard> {
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // Due Date Section
                           const Text(
                             'When do you need this by?',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -526,8 +835,6 @@ class _UserDashboardState extends State<UserDashboard> {
                             ),
                           ),
                           const SizedBox(height: 20),
-
-                          // Documents Selection (only show if no custom requirement)
                           if (customController.text.isEmpty) ...[
                             const Text(
                               'Select from common documents:',
@@ -539,8 +846,6 @@ class _UserDashboardState extends State<UserDashboard> {
                               style: TextStyle(fontSize: 12, color: Colors.grey),
                             ),
                             const SizedBox(height: 12),
-
-                            // Documents List
                             Container(
                               height: 200,
                               decoration: BoxDecoration(
@@ -565,7 +870,7 @@ class _UserDashboardState extends State<UserDashboard> {
                                           setState(() {
                                             if (value == true) {
                                               selectedDocuments.add(document);
-                                              customController.clear(); // Clear custom when selecting predefined
+                                              customController.clear();
                                             } else {
                                               selectedDocuments.remove(document);
                                             }
@@ -581,8 +886,6 @@ class _UserDashboardState extends State<UserDashboard> {
                             ),
                             const SizedBox(height: 16),
                           ],
-
-                          // Additional Notes
                           const Text(
                             'Additional Notes (Optional):',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -602,9 +905,6 @@ class _UserDashboardState extends State<UserDashboard> {
                       ),
                     ),
                   ),
-
-                  // Selected Documents Preview
-                  // Selected Documents Preview - UNIVERSAL: One layout for all screens
                   if (selectedDocuments.isNotEmpty) ...[
                     const Divider(),
                     Padding(
@@ -612,7 +912,6 @@ class _UserDashboardState extends State<UserDashboard> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Header with Wrap (automatically adapts)
                           Wrap(
                             spacing: 8,
                             runSpacing: 6,
@@ -658,10 +957,7 @@ class _UserDashboardState extends State<UserDashboard> {
                                 ),
                             ],
                           ),
-
                           const SizedBox(height: 12),
-
-                          // Documents list
                           Text(
                             'Selected documents:',
                             style: TextStyle(
@@ -706,8 +1002,6 @@ class _UserDashboardState extends State<UserDashboard> {
                       ),
                     ),
                   ],
-
-                  // Actions
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -786,7 +1080,6 @@ class _UserDashboardState extends State<UserDashboard> {
       final userId = auth.currentUser!.id;
 
       if (documents.isNotEmpty) {
-        // Create multiple requirements for selected documents
         for (final documentName in documents) {
           await reqProvider.createStudentRequirementWithDueDate(
             documentName,
@@ -797,7 +1090,6 @@ class _UserDashboardState extends State<UserDashboard> {
           );
         }
       } else if (customDocument.isNotEmpty) {
-        // Create single custom requirement
         await reqProvider.createStudentRequirementWithDueDate(
           customDocument,
           type,
@@ -820,7 +1112,6 @@ class _UserDashboardState extends State<UserDashboard> {
         );
       }
 
-      // Reload requirements to show the new requests
       await _loadRequirements();
 
     } catch (e) {
@@ -835,7 +1126,6 @@ class _UserDashboardState extends State<UserDashboard> {
     }
   }
 
-  // Rest of your existing methods remain the same...
   Future<void> _uploadAttachment(String requirementId, {bool fromCamera = false}) async {
     try {
       if (fromCamera) {
@@ -844,7 +1134,7 @@ class _UserDashboardState extends State<UserDashboard> {
           cameraStatus = await Permission.camera.request();
         }
         if (!cameraStatus.isGranted) {
-          if (mounted) { // ADDED mounted check
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text('Camera permission is required to take photos'),
@@ -876,7 +1166,7 @@ class _UserDashboardState extends State<UserDashboard> {
 
         if (file != null) {
           final fileImage = File(file.path);
-          if (mounted) { // ADDED mounted check
+          if (mounted) {
             setState(() {
               _pendingUploads.putIfAbsent(requirementId, () => []).add(fileImage);
             });
@@ -884,7 +1174,7 @@ class _UserDashboardState extends State<UserDashboard> {
           _showUploadConfirmation(requirementId, fileImage);
         }
       } else {
-        if (mounted) { // ADDED mounted check
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Storage permission is required to upload documents'),
@@ -894,7 +1184,7 @@ class _UserDashboardState extends State<UserDashboard> {
         }
       }
     } catch (e) {
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error selecting document: $e'),
@@ -932,7 +1222,7 @@ class _UserDashboardState extends State<UserDashboard> {
                       icon: const Icon(Icons.close),
                       onPressed: () {
                         Navigator.pop(context);
-                        if (mounted) { // ADDED mounted check
+                        if (mounted) {
                           setState(() {
                             _pendingUploads[requirementId]?.remove(file);
                             if (_pendingUploads[requirementId]?.isEmpty ?? true) {
@@ -974,7 +1264,7 @@ class _UserDashboardState extends State<UserDashboard> {
                       child: OutlinedButton.icon(
                         onPressed: () {
                           Navigator.pop(context);
-                          if (mounted) { // ADDED mounted check
+                          if (mounted) {
                             setState(() {
                               _pendingUploads[requirementId]?.remove(file);
                               if (_pendingUploads[requirementId]?.isEmpty ?? true) {
@@ -982,7 +1272,7 @@ class _UserDashboardState extends State<UserDashboard> {
                               }
                             });
                           }
-                          if (mounted) { // ADDED mounted check
+                          if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text('Document discarded'),
@@ -1033,7 +1323,7 @@ class _UserDashboardState extends State<UserDashboard> {
     try {
       final reqProvider = Provider.of<RequirementsProvider>(context, listen: false);
 
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Row(
@@ -1054,7 +1344,7 @@ class _UserDashboardState extends State<UserDashboard> {
 
       await reqProvider.updateRequirementAttachments(requirementId, updatedAttachments);
 
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         setState(() {
           _pendingUploads[requirementId]?.remove(file);
           if (_pendingUploads[requirementId]?.isEmpty ?? true) {
@@ -1080,7 +1370,7 @@ class _UserDashboardState extends State<UserDashboard> {
       }
 
     } catch (e) {
-      if (mounted) { // ADDED mounted check
+      if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1257,7 +1547,6 @@ class _UserDashboardState extends State<UserDashboard> {
     );
   }
 
-  // UPDATED: Keep the original request dialog but add a new button for document requests
   void _showRequestRequirementDialog() {
     final controller = TextEditingController();
     String selectedType = 'transfer';
@@ -1325,7 +1614,7 @@ class _UserDashboardState extends State<UserDashboard> {
                         style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
                         onPressed: () async {
                           if (controller.text.trim().isEmpty) {
-                            if (mounted) { // ADDED mounted check
+                            if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text('Please enter a requirement name'),
@@ -1338,7 +1627,7 @@ class _UserDashboardState extends State<UserDashboard> {
 
                           final reqProvider = Provider.of<RequirementsProvider>(context, listen: false);
                           await reqProvider.createStudentRequirement(controller.text.trim(), selectedType);
-                          if (mounted) { // ADDED mounted check
+                          if (mounted) {
                             Navigator.pop(context);
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
@@ -1423,19 +1712,19 @@ class _UserDashboardState extends State<UserDashboard> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        if (mounted) { // ADDED mounted check
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Download feature coming soon!'),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.download),
-                      label: const Text('Download'),
-                    ),
+                    // ElevatedButton.icon(
+                    //   onPressed: () {
+                    //     if (mounted) {
+                    //       ScaffoldMessenger.of(context).showSnackBar(
+                    //         const SnackBar(
+                    //           content: Text('Download feature coming soon!'),
+                    //         ),
+                    //       );
+                    //     }
+                    //   },
+                    //   icon: const Icon(Icons.download),
+                    //   label: const Text('Download'),
+                    // ),
                   ],
                 ),
               ),
@@ -1510,13 +1799,13 @@ class _UserDashboardState extends State<UserDashboard> {
         actions: [
           Stack(
             children: [
-              IconButton(
-                onPressed: () {
-                  _showAllUploadsStatus();
-                },
-                icon: const Icon(Icons.upload),
-                tooltip: 'View Upload Status',
-              ),
+              // IconButton(
+              //   onPressed: () {
+              //     _showAllUploadsStatus();
+              //   },
+              //   icon: const Icon(Icons.upload),
+              //   tooltip: 'View Upload Status',
+              // ),
               if (_hasPendingUploads())
                 Positioned(
                   right: 8,
@@ -1535,7 +1824,6 @@ class _UserDashboardState extends State<UserDashboard> {
                 ),
             ],
           ),
-          // UPDATED: Changed icon and tooltip to indicate both options
           IconButton(
             onPressed: _showRequestRequirementDialog,
             icon: const Icon(Icons.request_quote),
@@ -1548,20 +1836,33 @@ class _UserDashboardState extends State<UserDashboard> {
           ),
         ],
       ),
-      body: reqProvider.requirements.isEmpty
-          ? _buildEmptyState()
-          : RefreshIndicator(
+      body: RefreshIndicator(
         onRefresh: () async {
           await _loadRequirements();
           _checkForNotifications();
         },
-        child: ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: reqProvider.requirements.length,
-          itemBuilder: (ctx, i) {
-            final req = reqProvider.requirements[i];
-            return _buildRequirementCard(req, reqProvider);
-          },
+        child: CustomScrollView(
+          slivers: [
+            // Profile Section
+            SliverToBoxAdapter(
+              child: _buildProfileSection(),
+            ),
+            // Requirements List
+            if (reqProvider.requirements.isEmpty)
+              SliverFillRemaining(
+                child: _buildEmptyState(),
+              )
+            else
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (ctx, i) {
+                    final req = reqProvider.requirements[i];
+                    return _buildRequirementCard(req, reqProvider);
+                  },
+                  childCount: reqProvider.requirements.length,
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1654,7 +1955,6 @@ class _UserDashboardState extends State<UserDashboard> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-              // UPDATED: Added option for document requests with due dates
               Column(
                 children: [
                   ElevatedButton.icon(
@@ -1693,7 +1993,6 @@ class _UserDashboardState extends State<UserDashboard> {
     final hasPendingUploads = _pendingUploads[req.id]?.isNotEmpty ?? false;
     final hasSuccessfulUploads = _uploadedDataUrls[req.id]?.isNotEmpty ?? false;
 
-    // NEW: Check if this is a student-requested requirement with due date
     final hasStudentDueDate = req.studentRequestedDueDate != null;
     final isUrgent = req.priority == 'urgent';
 
@@ -1705,9 +2004,8 @@ class _UserDashboardState extends State<UserDashboard> {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min, // ADD THIS - prevents overflow
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Header with status and type - Responsive layout
             LayoutBuilder(
               builder: (context, constraints) {
                 final isSmallScreen = constraints.maxWidth < 400;
@@ -1715,7 +2013,7 @@ class _UserDashboardState extends State<UserDashboard> {
                 if (isSmallScreen) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min, // ADD THIS
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
                         children: [
@@ -1748,12 +2046,12 @@ class _UserDashboardState extends State<UserDashboard> {
                   );
                 } else {
                   return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start, // CHANGED from default
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min, // ADD THIS
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               req.name,
@@ -1795,7 +2093,6 @@ class _UserDashboardState extends State<UserDashboard> {
             ),
             const SizedBox(height: 12),
 
-            // Upload Status Indicators
             if (hasPendingUploads || hasSuccessfulUploads) ...[
               Row(
                 children: [
@@ -1836,7 +2133,6 @@ class _UserDashboardState extends State<UserDashboard> {
               const SizedBox(height: 8),
             ],
 
-            // Attachments
             if (req.attachments.isNotEmpty) ...[
               const Text(
                 'Uploaded Documents:',
@@ -1853,7 +2149,6 @@ class _UserDashboardState extends State<UserDashboard> {
               const SizedBox(height: 12),
             ],
 
-            // Comments - FIXED: Use Expanded for long comments
             if (req.comments.isNotEmpty) ...[
               const Text(
                 'Admin Comments:',
@@ -1862,9 +2157,9 @@ class _UserDashboardState extends State<UserDashboard> {
               const SizedBox(height: 4),
               Container(
                 constraints: BoxConstraints(
-                  maxHeight: 100, // LIMIT height for long comments
+                  maxHeight: 100,
                 ),
-                child: SingleChildScrollView( // ADD SCROLL for overflow
+                child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1878,7 +2173,6 @@ class _UserDashboardState extends State<UserDashboard> {
               const SizedBox(height: 12),
             ],
 
-            // NEW: Student Note (if any)
             if (req.studentNote != null && req.studentNote!.isNotEmpty) ...[
               const Text(
                 'Your Note:',
@@ -1899,15 +2193,14 @@ class _UserDashboardState extends State<UserDashboard> {
               const SizedBox(height: 12),
             ],
 
-            // Action Buttons - Responsive layout
-            if (!isComplete) // CHANGED: Allow updates even when submitted
+            if (!isComplete)
               LayoutBuilder(
                 builder: (context, constraints) {
                   final isSmallScreen = constraints.maxWidth < 400;
 
                   if (isSmallScreen) {
                     return Column(
-                      mainAxisSize: MainAxisSize.min, // ADD THIS
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox(
                           width: double.infinity,
@@ -1971,7 +2264,7 @@ class _UserDashboardState extends State<UserDashboard> {
                     );
                   } else {
                     return Column(
-                      mainAxisSize: MainAxisSize.min, // ADD THIS
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(
                           children: [
@@ -2084,7 +2377,6 @@ class _UserDashboardState extends State<UserDashboard> {
     );
   }
 
-  // NEW: Student due date indicator
   Widget _buildStudentDueDateIndicator(Requirement req) {
     if (req.studentRequestedDueDate == null) return SizedBox();
 
@@ -2136,7 +2428,6 @@ class _UserDashboardState extends State<UserDashboard> {
     );
   }
 
-  // NEW: Urgent badge
   Widget _buildUrgentBadge() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -2155,7 +2446,6 @@ class _UserDashboardState extends State<UserDashboard> {
     );
   }
 
-  // NEW: Due date indicator widget
   Widget _buildDueDateIndicator(Requirement req) {
     Color color;
     IconData icon;
@@ -2229,10 +2519,12 @@ class _UserDashboardState extends State<UserDashboard> {
         color = Colors.green;
         text = 'APPROVED';
         icon = Icons.verified;
+        break;
       case 'submitted':
         color = Colors.blue;
         text = 'SUBMITTED';
         icon = Icons.pending;
+        break;
       case 'pending':
       default:
         color = Colors.orange;

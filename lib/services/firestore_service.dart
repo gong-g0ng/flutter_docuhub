@@ -1,23 +1,31 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../models/user.dart' as app_model;
+import '../models/user.dart';
 import '../models/requirement.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  Future<void> createUser(String uid, String name, String email, String role) async {
-    try {
-      await _db.collection('users').doc(uid).set({
-        'name': name,
-        'email': email,
-        'role': role,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      print('Error creating user: $e');
-      rethrow;
+  Future<void> createUser(String uid, String name, String email, String role, {String? photoUrl}) async {
+  try {
+    final data = {
+      'name': name,
+      'email': email,
+      'role': role,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+    
+    // Add photoUrl if provided
+    if (photoUrl != null && photoUrl.isNotEmpty) {
+      data['photoUrl'] = photoUrl;
     }
+    
+    await _db.collection('users').doc(uid).set(data);
+    print('✅ User created in Firestore: $uid');
+  } catch (e) {
+    print('❌ Error creating user: $e');
+    rethrow;
   }
+}
 
   // NEW: Create student requirement with due date and priority
   Future<void> createStudentRequirementWithDueDate(
@@ -93,11 +101,11 @@ class FirestoreService {
     }
   }
 
-  Future<app_model.User?> getUser(String uid) async {
+  Future<User?> getUser(String uid) async {
     try {
       final doc = await _db.collection('users').doc(uid).get();
       if (doc.exists) {
-        return app_model.User.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+        return User.fromMap(doc.data() as Map<String, dynamic>, doc.id);
       }
       return null;
     } catch (e) {
@@ -106,19 +114,19 @@ class FirestoreService {
     }
   }
 
-  Stream<List<app_model.User>> getAllUsers() {
+  Stream<List<User>> getAllUsers() {
     try {
       return _db.collection('users').snapshots().map(
             (snapshot) => snapshot.docs
-            .map((doc) => app_model.User.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+            .map((doc) => User.fromMap(doc.data() as Map<String, dynamic>, doc.id))
             .toList(),
       ).handleError((error) {
         print('Error in getAllUsers stream: $error');
-        return <app_model.User>[];
+        return <User>[];
       });
     } catch (e) {
       print('Error creating getAllUsers stream: $e');
-      return Stream.value(<app_model.User>[]);
+      return Stream.value(<User>[]);
     }
   }
 
@@ -346,4 +354,63 @@ class FirestoreService {
       return false;
     }
   }
+
+    // ==================== USER MANAGEMENT METHODS ====================
+  
+  Future<void> updateUserRole(String userId, String newRole) async {
+    try {
+      await _db.collection('users').doc(userId).update({
+        'role': newRole,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      print('✅ User role updated to $newRole for user: $userId');
+    } catch (e) {
+      print('❌ Error updating user role: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> updateUserName(String userId, String newName) async {
+    try {
+      await _db.collection('users').doc(userId).update({
+        'name': newName,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      print('✅ User name updated to $newName for user: $userId');
+    } catch (e) {
+      print('❌ Error updating user name: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> deleteUser(String userId) async {
+    try {
+      print('🔄 Deleting user: $userId');
+      
+      // First, delete all requirements of the user
+      final requirements = await _db
+          .collection('users')
+          .doc(userId)
+          .collection('requirements')
+          .get();
+      
+      final batch = _db.batch();
+      
+      // Delete all requirements
+      for (final doc in requirements.docs) {
+        batch.delete(doc.reference);
+      }
+      
+      // Then delete the user document
+      batch.delete(_db.collection('users').doc(userId));
+      
+      await batch.commit();
+      print('✅ User and all requirements deleted successfully: $userId');
+    } catch (e) {
+      print('❌ Error deleting user: $e');
+      rethrow;
+    }
+  }
+  
+  // ==================== END USER MANAGEMENT ====================
 }

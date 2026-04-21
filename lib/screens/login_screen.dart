@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'user_dashboard.dart';
 import 'admin_dashboard.dart';
-import '../models/user.dart';
+import '../models/user.dart' as app_model;
+
 class LoginScreen extends StatefulWidget {
   @override
   _LoginScreenState createState() => _LoginScreenState();
@@ -51,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             children: [
               CircularProgressIndicator(),
               SizedBox(height: 20),
-              Text('Signing In...'),
+              Text('Authenticating...'),
             ],
           ),
         ),
@@ -263,6 +264,68 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                           ),
                         ),
                       ),
+                      
+                      SizedBox(height: 16),
+                      
+                      // Divider
+                      Row(
+                        children: [
+                          Expanded(child: Divider(color: Colors.grey[300])),
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'OR',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          Expanded(child: Divider(color: Colors.grey[300])),
+                        ],
+                      ),
+                      
+                      SizedBox(height: 16),
+                      
+                      // Google Sign-In Button
+                      Container(
+                        width: double.infinity,
+                        height: 50,
+                        child: OutlinedButton(
+                          onPressed: auth.isLoading ? null : () async {
+                            await _handleGoogleSignIn(auth);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.grey[700],
+                            side: BorderSide(color: Colors.grey[300]!),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Image.asset(
+                                'assets/logo.jpg',
+                                height: 24,
+                                width: 24,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Icon(Icons.g_mobiledata, size: 24);
+                                },
+                              ),
+                              SizedBox(width: 12),
+                              Text(
+                                'Continue with Google',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
                       SizedBox(height: 16),
 
                       // Toggle between Login and Sign Up
@@ -314,7 +377,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             Navigator.pushAndRemoveUntil(
               context,
               MaterialPageRoute(builder: (_) => AdminDashboard()),
-                  (route) => false, // Remove all previous routes
+                  (route) => false,
             );
           } else {
             Navigator.pushAndRemoveUntil(
@@ -345,6 +408,43 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.toString()),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+  
+  Future<void> _handleGoogleSignIn(AuthProvider auth) async {
+    try {
+      final user = await auth.signInWithGoogle();
+      
+      if (user != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Signed in with Google successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        
+        // Navigate based on role
+        if (user.isAdmin) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => AdminDashboard()),
+            (route) => false,
+          );
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => UserDashboard()),
+            (route) => false,
+          );
+        }
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google Sign-In failed: ${e.toString()}'),
           backgroundColor: Colors.red,
         ),
       );

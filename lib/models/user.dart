@@ -2,13 +2,15 @@ class User {
   final String id;
   final String name;
   final String email;
-  final String role; // 'user' or 'admin'
+  final String role;
+  final String? photoUrl; // Add this
 
   User({
     required this.id,
     required this.name,
     required this.email,
     required this.role,
+    this.photoUrl, // Add this
   });
 
   factory User.fromMap(Map<String, dynamic> data, String id) {
@@ -17,6 +19,7 @@ class User {
       name: data['name'] ?? '',
       email: data['email'] ?? '',
       role: data['role'] ?? 'user',
+      photoUrl: data['photoUrl'], // Add this
     );
   }
 
@@ -25,6 +28,7 @@ class User {
       'name': name,
       'email': email,
       'role': role,
+      if (photoUrl != null) 'photoUrl': photoUrl, // Add this
     };
   }
 

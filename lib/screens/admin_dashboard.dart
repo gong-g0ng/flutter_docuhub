@@ -19,8 +19,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
   final FirestoreService _firestore = FirestoreService();
   String? _selectedUserId;
   List<app_model.User> _allUsers = [];
+  List<app_model.User> _filteredUsers = [];
   bool _initialLoadComplete = false;
   int _currentIndex = 0;
+  String _searchQuery = '';
+  bool _showStudentList = false;
+  
 
   List<Map<String, dynamic>> _studentRequests = [];
   int _pendingRequestsCount = 0;
@@ -46,11 +50,24 @@ class _AdminDashboardState extends State<AdminDashboard> {
     _loadStudentRequests();
   }
 
+void _updateFilteredUsers() {
+  setState(() {
+    if (_searchQuery.isEmpty) {
+      _filteredUsers = List.from(_allUsers);
+    } else {
+      _filteredUsers = _allUsers.where((user) =>
+          user.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          user.email.toLowerCase().contains(_searchQuery.toLowerCase())
+      ).toList();
+    }
+  });
+}
   void _loadStudentRequests() async {
     try {
       final users = await _firestore.getAllUsers().first;
       final studentUsers = users.where((u) => u.role == 'user').toList();
       _allUsers = studentUsers;
+      _filteredUsers = List.from(studentUsers);
 
       List<Map<String, dynamic>> allRequests = [];
 
@@ -203,17 +220,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Download feature coming soon!'),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.download),
-                      label: const Text('Download'),
-                    ),
+                    // ElevatedButton.icon(
+                    //   onPressed: () {
+                    //     ScaffoldMessenger.of(context).showSnackBar(
+                    //       const SnackBar(
+                    //         content: Text('Download feature coming soon!'),
+                    //       ),
+                    //     );
+                    //   },
+                    //   icon: const Icon(Icons.download),
+                    //   label: const Text('Download'),
+                    // ),
                   ],
                 ),
               ),
@@ -337,7 +354,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     onPressed: () async {
                       Navigator.pop(context);
                       try {
-                        // Use FirestoreService directly to avoid provider state issues
                         await _firestore.updateRequirementStatus(userId, requirementId, 'complete');
 
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -347,7 +363,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           ),
                         );
 
-                        // Remove the approved request from the local list immediately
                         setState(() {
                           _studentRequests.removeWhere((request) =>
                           request['userId'] == userId &&
@@ -359,7 +374,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       } catch (e) {
                         print('Error approving request: $e');
                         if (e.toString().contains('not-found') || e.toString().contains('No document')) {
-                          // Document doesn't exist - remove it from the list
                           setState(() {
                             _studentRequests.removeWhere((request) =>
                             request['userId'] == userId &&
@@ -532,128 +546,296 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
-  Widget _buildStudentManagementView(
-      AuthProvider auth,
-      RequirementsProvider reqProvider,
-      bool isSmallScreen) {
-    return StreamBuilder<List<app_model.User>>(
-      stream: _firestore.getAllUsers(),
-      builder: (ctx, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(
-            child: Text(
-              'No users found.',
-              style: TextStyle(fontSize: 16),
-            ),
-          );
-        }
-
-        final users = snapshot.data!.where((u) => u.role == 'user').toList();
-        if (users.isEmpty) {
-          return const Center(
-            child: Text(
-              'No students available.',
-              style: TextStyle(fontSize: 16),
-            ),
-          );
-        }
-
-        if (_selectedUserId == null) {
-          _selectedUserId = users.first.id;
+ Widget _buildStudentManagementView(
+    AuthProvider auth,
+    RequirementsProvider reqProvider,
+    bool isSmallScreen) {
+  return StreamBuilder<List<app_model.User>>(
+    stream: _firestore.getAllUsers(),
+    builder: (ctx, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting && _allUsers.isEmpty) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      
+      if (snapshot.hasData) {
+        final allUsers = snapshot.data!.where((u) => u.role == 'user').toList();
+        
+        if (_allUsers != allUsers) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!_initialLoadComplete) {
-              _loadRequirementsForUser(_selectedUserId!, reqProvider);
-              _initialLoadComplete = true;
+            if (mounted) {
+              setState(() {
+                _allUsers = allUsers;
+                _updateFilteredUsers();
+              });
             }
           });
         }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildStudentSelection(isSmallScreen, reqProvider, users),
-            SizedBox(height: isSmallScreen ? 16 : 20),
-            _buildRequirementsHeader(isSmallScreen, reqProvider),
-            SizedBox(height: isSmallScreen ? 12 : 16),
-            Expanded(
-              child: reqProvider.requirements.isEmpty
-                  ? _buildEmptyState()
-                  : _buildRequirementsList(reqProvider, isSmallScreen),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildStudentSelection(bool isSmallScreen, RequirementsProvider reqProvider, List<app_model.User> users) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Select Student:',
-          style: TextStyle(
-            fontSize: isSmallScreen ? 14 : 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: isSmallScreen ? 6 : 8),
-        Card(
-          elevation: 2,
+        
+        return SingleChildScrollView( // Wrap with SingleChildScrollView to handle keyboard
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isSmallScreen ? 8.0 : 12.0,
-              vertical: isSmallScreen ? 4.0 : 8.0,
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom, // Adjust for keyboard
             ),
-            child: DropdownButton<String>(
-              value: _selectedUserId,
-              isExpanded: true,
-              underline: const SizedBox(),
-              style: TextStyle(
-                fontSize: isSmallScreen ? 14 : 16,
-                color: Colors.black,
-              ),
-              items: users.map((u) {
-                return DropdownMenuItem(
-                  value: u.id,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        u.name,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        u.email,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[600],
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-              onChanged: (id) {
-                setState(() => _selectedUserId = id);
-                if (id != null) {
-                  _loadRequirementsForUser(id, reqProvider);
-                } else {
-                  reqProvider.clearRequirements();
-                }
-              },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildStudentSelection(isSmallScreen, reqProvider),
+                SizedBox(height: isSmallScreen ? 16 : 20),
+                _buildRequirementsHeader(isSmallScreen, reqProvider),
+                SizedBox(height: isSmallScreen ? 12 : 16),
+                SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.45, // Limit height
+                  child: reqProvider.requirements.isEmpty
+                      ? _buildEmptyState()
+                      : _buildRequirementsList(reqProvider, isSmallScreen),
+                ),
+              ],
             ),
           ),
+        );
+      }
+      
+      return const Center(child: Text('No students available.'));
+    },
+  );
+}
+
+Widget _buildStudentSelection(bool isSmallScreen, RequirementsProvider reqProvider) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Select Student:',
+        style: TextStyle(
+          fontSize: isSmallScreen ? 14 : 16,
+          fontWeight: FontWeight.bold,
         ),
-      ],
-    );
+      ),
+      
+      const SizedBox(height: 8),
+      
+      // Search Bar
+      Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        child: TextField(
+          decoration: InputDecoration(
+            hintText: 'Search by name or email...',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      setState(() {
+                        _searchQuery = '';
+                        _updateFilteredUsers();
+                      });
+                    },
+                  )
+                : null,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            isDense: true,
+          ),
+          onChanged: (value) {
+            setState(() {
+              _searchQuery = value;
+              _updateFilteredUsers();
+            });
+          },
+        ),
+      ),
+      
+      // Student Count and Selection Row
+      Row(
+        children: [
+          // Student Count Chip
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.blue[50],
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              '${_filteredUsers.length} student${_filteredUsers.length != 1 ? 's' : ''}',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.blue[700],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const Spacer(),
+          // Expand/Collapse button - only show if there are students
+          if (_filteredUsers.isNotEmpty)
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _showStudentList = !_showStudentList;
+                });
+              },
+              icon: Icon(
+                _showStudentList ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+              ),
+              label: Text(
+                _showStudentList ? 'Hide List' : 'Show List',
+                style: const TextStyle(fontSize: 12),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 32),
+              ),
+            ),
+        ],
+      ),
+      
+      const SizedBox(height: 8),
+      
+      // Collapsible Student List
+      if (_showStudentList && _filteredUsers.isNotEmpty)
+        Container(
+          height: 180,
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.grey[300]!),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: ListView.separated(
+            itemCount: _filteredUsers.length,
+            separatorBuilder: (context, index) => Divider(height: 1, color: Colors.grey[300]),
+            itemBuilder: (ctx, index) {
+              final user = _filteredUsers[index];
+              final isSelected = _selectedUserId == user.id;
+              
+              return Container(
+                color: isSelected ? Colors.blue.withOpacity(0.1) : null,
+                child: ListTile(
+                  dense: true,
+                  leading: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: isSelected ? Colors.blue : Colors.grey[300],
+                    child: Text(
+                      user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    user.name,
+                    style: TextStyle(
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Text(
+                    user.email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isSelected ? Colors.blue : Colors.grey[600],
+                    ),
+                  ),
+                  onTap: () {
+                    setState(() {
+                      _selectedUserId = user.id;
+                      _showStudentList = false;
+                    });
+                    _loadRequirementsForUser(user.id, reqProvider);
+                    FocusManager.instance.primaryFocus?.unfocus();
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      
+      // Selected Student Indicator - Fixed to avoid "No element" error
+      if (_selectedUserId != null && _filteredUsers.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.green[50],
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.green[200]!),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.check_circle, color: Colors.green, size: 16),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Selected: ${_getSelectedStudentName()}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.green[700],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      
+      // Show message when no students match search
+      if (_filteredUsers.isEmpty && _searchQuery.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.orange[50],
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.orange[200]!),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.search_off, color: Colors.orange, size: 16),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'No students found matching "$_searchQuery"',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.orange[700],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+String _getSelectedStudentName() {
+  if (_selectedUserId == null) {
+    return 'None';
   }
+  
+  // Try to find the selected user in filtered list
+  for (var user in _filteredUsers) {
+    if (user.id == _selectedUserId) {
+      return user.name;
+    }
+  }
+  
+  // If not found in filtered, try from all users
+  for (var user in _allUsers) {
+    if (user.id == _selectedUserId) {
+      return user.name;
+    }
+  }
+  
+  return 'Unknown';
+}
+
+// Make sure your _updateFilteredUsers method looks like this:
+
 
   Widget _buildStudentRequestsView(AuthProvider auth, RequirementsProvider reqProvider, bool isSmallScreen) {
     return Column(
@@ -764,7 +946,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 ),
                 const SizedBox(height: 8),
 
-                // NEW: Student Requested Due Date and Priority Information
+                // Student Requested Due Date and Priority Information
                 if (requirement.studentRequestedDueDate != null) ...[
                   _buildStudentRequestedInfo(requirement),
                   const SizedBox(height: 8),
@@ -795,7 +977,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   ),
                 ),
 
-                // NEW: Student Note (if any)
+                // Student Note (if any)
                 if (requirement.studentNote != null && requirement.studentNote!.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Container(
@@ -848,7 +1030,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       ),
                     ],
                   ),
-                  // Add a quick preview of attachments
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 80,
@@ -895,114 +1076,37 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 ],
                 const SizedBox(height: 12),
                 if (requirement.status != 'complete')
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isVerySmallScreen = constraints.maxWidth < 350;
-
-                      if (isVerySmallScreen) {
-                        return Column(
-                          children: [
-                            // View Documents Button - Added
-                            if (requirement.attachments.isNotEmpty)
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: () => _viewAttachments(requirement.attachments, requirement.name),
-                                  icon: const Icon(Icons.visibility),
-                                  label: const Text('View All Documents'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.purple,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            if (requirement.attachments.isNotEmpty) const SizedBox(height: 8),
-
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: () => _approveStudentRequest(
-                                    userId,
-                                    requirement.id,
-                                    user.name,
-                                    requirement.name
-                                ),
-                                icon: const Icon(Icons.check_circle),
-                                label: const Text('Approve Request'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.green,
-                                  foregroundColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: () => _showAddCommentDialog(context, reqProvider, requirement.id),
-                                icon: const Icon(Icons.comment),
-                                label: const Text('Add Comment'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.blue,
-                                  foregroundColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      } else {
-                        return Column(
-                          children: [
-                            // View Documents Button - Added
-                            if (requirement.attachments.isNotEmpty)
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: () => _viewAttachments(requirement.attachments, requirement.name),
-                                  icon: const Icon(Icons.visibility),
-                                  label: const Text('View All Uploaded Documents'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.purple,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            if (requirement.attachments.isNotEmpty) const SizedBox(height: 8),
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: () => _approveStudentRequest(
-                                        userId,
-                                        requirement.id,
-                                        user.name,
-                                        requirement.name
-                                    ),
-                                    icon: const Icon(Icons.check_circle),
-                                    label: const Text('Approve Request'),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.green,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                ElevatedButton.icon(
-                                  onPressed: () => _showAddCommentDialog(context, reqProvider, requirement.id),
-                                  icon: const Icon(Icons.comment),
-                                  label: const Text('Add Comment'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.blue,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        );
-                      }
-                    },
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => _approveStudentRequest(
+                              userId,
+                              requirement.id,
+                              user.name,
+                              requirement.name
+                          ),
+                          icon: const Icon(Icons.check_circle),
+                          label: const Text('Approve Request'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => _showAddCommentDialog(context, reqProvider, requirement.id),
+                          icon: const Icon(Icons.comment),
+                          label: const Text('Add Comment'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.blue,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 if (requirement.status == 'complete')
                   Container(
@@ -1030,7 +1134,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
-  // NEW: Build student requested information section
+  // Build student requested information section
   Widget _buildStudentRequestedInfo(Requirement requirement) {
     final now = DateTime.now();
     final dueDate = requirement.studentRequestedDueDate!;
@@ -1057,7 +1161,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Priority Badge
         if (requirement.priority != null && requirement.priority != 'normal')
           Container(
             margin: const EdgeInsets.only(bottom: 4),
@@ -1086,8 +1189,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
               ],
             ),
           ),
-
-        // Due Date Information
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
@@ -1231,7 +1332,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
           SizedBox(height: isSmallScreen ? 4 : 6),
           _buildDateInfo(req, isSmallScreen),
 
-          // NEW: Show student-requested information in student management view
           if (isStudentRequested && req.studentRequestedDueDate != null) ...[
             const SizedBox(height: 8),
             _buildStudentRequestedInfo(req),
@@ -1266,7 +1366,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
             _buildCommentsSection(req, isSmallScreen),
           ],
 
-          // NEW: Show student note in student management view
           if (isStudentRequested && req.studentNote != null && req.studentNote!.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
@@ -1573,10 +1672,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
         chipColor = Colors.green;
         displayStatus = 'APPROVED';
         icon = Icons.verified;
+        break;
       case 'submitted':
         chipColor = Colors.blue;
         displayStatus = 'SUBMITTED';
         icon = Icons.pending;
+        break;
       case 'pending':
       default:
         chipColor = Colors.orange;
@@ -1647,7 +1748,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Header
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -1666,8 +1766,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       ],
                     ),
                   ),
-
-                  // Content - Made scrollable
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1675,7 +1773,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Custom Input
                           const Text(
                             'Or enter custom requirement:',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -1690,7 +1787,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             ),
                             maxLines: 2,
                             onChanged: (value) {
-                              // Clear selected documents when typing custom text
                               if (value.isNotEmpty) {
                                 setState(() {
                                   selectedDocuments.clear();
@@ -1699,8 +1795,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             },
                           ),
                           const SizedBox(height: 20),
-
-                          // Due Date Section
                           const Text(
                             'Set Due Date (Optional):',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -1765,8 +1859,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             ],
                           ),
                           const SizedBox(height: 20),
-
-                          // Predefined Documents Section with Scrollable Container
                           const Text(
                             'Select from common documents:',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -1777,10 +1869,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             style: TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                           const SizedBox(height: 12),
-
-                          // Scrollable Documents List
                           Container(
-                            height: 200, // Fixed height for scrollable area
+                            height: 200,
                             decoration: BoxDecoration(
                               border: Border.all(color: Colors.grey[300]!),
                               borderRadius: BorderRadius.circular(8),
@@ -1804,7 +1894,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                         setState(() {
                                           if (value == true) {
                                             selectedDocuments.add(document);
-                                            customController.clear(); // Clear custom when selecting predefined
+                                            customController.clear();
                                           } else {
                                             selectedDocuments.remove(document);
                                           }
@@ -1823,8 +1913,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       ),
                     ),
                   ),
-
-                  // Selected Items Preview with Scroll
                   if (selectedDocuments.isNotEmpty) ...[
                     const Divider(),
                     Padding(
@@ -1850,7 +1938,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                           ),
                           const SizedBox(height: 8),
                           Container(
-                            height: 60, // Fixed height for selected documents scroll
+                            height: 60,
                             child: Scrollbar(
                               child: ListView.builder(
                                 scrollDirection: Axis.horizontal,
@@ -1882,8 +1970,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       ),
                     ),
                   ],
-
-                  // Actions
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -1907,18 +1993,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             }
 
                             if (selectedDocuments.isNotEmpty) {
-                              // Create multiple requirements for selected documents
                               reqProvider.createMultipleRequirements(
                                 userId,
                                 selectedDocuments.toList(),
-                                dueDate: selectedDueDate, // Pass dueDate if set
+                                dueDate: selectedDueDate,
                               );
                             } else {
-                              // Create single custom requirement
                               reqProvider.createRequirement(
                                 userId,
                                 customController.text.trim(),
-                                dueDate: selectedDueDate, // Pass dueDate if set
+                                dueDate: selectedDueDate,
                               );
                             }
 
@@ -2236,7 +2320,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header
                   Row(
                     children: [
                       Icon(Icons.delete, color: Colors.red, size: 24),
@@ -2254,8 +2337,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     ],
                   ),
                   SizedBox(height: 16),
-
-                  // Content
                   Text(
                     'Are you sure you want to delete:',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
@@ -2289,8 +2370,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     ),
                   ),
                   SizedBox(height: 24),
-
-                  // Actions
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [

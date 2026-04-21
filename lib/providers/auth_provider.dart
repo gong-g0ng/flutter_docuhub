@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../services/firestore_service.dart';
 import '../models/user.dart' as app_model;
 
 class AuthProvider with ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirestoreService _firestore = FirestoreService();
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
 
   app_model.User? _currentUser;
   app_model.User? get currentUser => _currentUser;
@@ -82,6 +84,76 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  Future<app_model.User?> signInWithGoogle() async {
+  try {
+    _setLoading(true);
+    print('🔄 Attempting Google Sign-In');
+
+    final GoogleSignIn googleSignIn = GoogleSignIn(
+      clientId: '777784704271-e0o6rpq7bauvh3u9nt99t98duk468jr3.apps.googleusercontent.com',
+      scopes: ['email', 'profile'],
+    );
+    
+    final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+    
+    if (googleUser == null) {
+      print('❌ Google Sign-In cancelled by user');
+      _setLoading(false);
+      return null;
+    }
+
+    print('✅ Google user: ${googleUser.email}');
+    print('✅ Google display name: ${googleUser.displayName}');
+
+    final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+
+    final UserCredential userCredential = await _auth.signInWithCredential(credential);
+    final User? firebaseUser = userCredential.user;
+    
+    if (firebaseUser == null) {
+      throw Exception('Failed to get Firebase user');
+    }
+
+    print('✅ Firebase Auth successful for: ${firebaseUser.email}');
+
+    _currentUser = await _firestore.getUser(firebaseUser.uid);
+    
+    if (_currentUser == null) {
+      print('🆕 New user detected, creating Firestore document...');
+      
+      String role = 'user';
+      String displayName = googleUser.displayName ?? googleUser.email?.split('@').first ?? 'User';
+      
+      // Create user without photoUrl for now
+      await _firestore.createUser(
+        firebaseUser.uid,
+        displayName,
+        googleUser.email!,
+        role,
+        photoUrl: googleUser.photoUrl, 
+      );
+      
+      _currentUser = await _firestore.getUser(firebaseUser.uid);
+      print('✅ New user created in Firestore with role: $role');
+    } else {
+      print('✅ Existing user found in Firestore: ${_currentUser!.email}, Role: ${_currentUser!.role}');
+    }
+
+    _setLoading(false);
+    return _currentUser;
+
+  } catch (e) {
+    _setLoading(false);
+    print('❌ Google Sign-In Error: $e');
+    throw Exception('Google Sign-In failed: ${e.toString()}');
+  }
+}
+
   Future<void> signUp(String email, String password, String name, String role) async {
     try {
       _setLoading(true);
@@ -110,6 +182,7 @@ class AuthProvider with ChangeNotifier {
   Future<void> signOut() async {
     try {
       _setLoading(true);
+      await _googleSignIn.signOut(); // Also sign out from Google
       await _auth.signOut();
       _currentUser = null;
       _setLoading(false);
