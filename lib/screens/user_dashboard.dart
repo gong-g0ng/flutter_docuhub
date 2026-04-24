@@ -9,6 +9,8 @@ import '../providers/requirements_provider.dart';
 import '../models/requirement.dart';
 import '../screens/login_screen.dart';
 import '../models/user.dart' as app_model;
+import 'chat_screen.dart';
+import '../services/firestore_service.dart';
 
 class UserDashboard extends StatefulWidget {
   @override
@@ -178,6 +180,24 @@ class _UserDashboardState extends State<UserDashboard> {
     }
   }
 
+  void _openChat(Requirement req) {
+  final auth = Provider.of<AuthProvider>(context, listen: false);
+  final currentUser = auth.currentUser;
+  
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ChatScreen(
+        requirementId: req.id,
+        requirementName: req.name,
+        studentId: currentUser!.id,
+        studentName: currentUser.name,
+      ),
+    ),
+  );
+}
+  
+
   // ==================== PROFILE SECTION METHODS ====================
   
   Widget _buildProfileSection() {
@@ -345,93 +365,108 @@ class _UserDashboardState extends State<UserDashboard> {
     );
   }
 
-  // Method to show full profile dialog
   void _showFullProfileDialog(app_model.User user) {
-    showDialog(
-      context: context,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Large Avatar
-              Container(
-                width: 100,
-                height: 100,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Colors.blue[600]!, Colors.purple[600]!],
-                  ),
-                ),
-                child: ClipOval(
-                  child: _buildProfileAvatar(user, size: 100),
+  final auth = Provider.of<AuthProvider>(context, listen: false);
+  final currentUserId = auth.currentUser!.id;
+  final firestore = FirestoreService(); // Make sure FirestoreService is imported
+  
+  showDialog(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setDialogState) {
+        return StreamBuilder<List<Requirement>>(
+          stream: firestore.getRequirements(currentUserId),
+          builder: (context, snapshot) {
+            final requirementCount = snapshot.hasData ? snapshot.data!.length : 0;
+            final memberSince = _getMemberSince(user);
+            
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Large Avatar
+                    Container(
+                      width: 100,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Colors.blue[600]!, Colors.purple[600]!],
+                        ),
+                      ),
+                      child: ClipOval(
+                        child: _buildProfileAvatar(user, size: 100),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      user.name,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      user.email,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.blue[50],
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        user.role.toUpperCase(),
+                        style: TextStyle(
+                          color: Colors.blue[700],
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Divider(),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _buildProfileInfoItem(Icons.calendar_today, 'Member since', memberSince),
+                        _buildProfileInfoItem(Icons.assignment, 'Requirements', requirementCount.toString()),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue[700],
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Close'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                user.name,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                user.email,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.blue[50],
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  user.role.toUpperCase(),
-                  style: TextStyle(
-                    color: Colors.blue[700],
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Divider(),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildProfileInfoItem(Icons.calendar_today, 'Member since', '2024'),
-                  _buildProfileInfoItem(Icons.assignment, 'Requirements', '0'),
-                ],
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue[700],
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+            );
+          },
+        );
+      },
+    ),
+  );
+}
 
   // Helper method for profile info items
   Widget _buildProfileInfoItem(IconData icon, String label, String value) {
@@ -456,6 +491,29 @@ class _UserDashboardState extends State<UserDashboard> {
       ],
     );
   }
+
+  String _getMemberSince(app_model.User user) {
+  if (user.createdAt != null) {
+    final DateTime created = user.createdAt!;
+    final now = DateTime.now();
+    final difference = now.difference(created);
+    
+    if (difference.inDays < 1) {
+      return 'Today';
+    } else if (difference.inDays < 30) {
+      return '${difference.inDays} day${difference.inDays != 1 ? 's' : ''} ago';
+    } else if (difference.inDays < 365) {
+      final months = (difference.inDays / 30).floor();
+      return '$months month${months != 1 ? 's' : ''} ago';
+    } else {
+      final years = (difference.inDays / 365).floor();
+      return '$years year${years != 1 ? 's' : ''} ago';
+    }
+  }
+  
+  // Fallback if no createdAt available
+  return 'Recently';
+}
 
   // Method to build profile avatar (with fallback for Google profile image)
   Widget _buildProfileAvatar(app_model.User user, {double size = 60}) {
@@ -2193,6 +2251,23 @@ class _UserDashboardState extends State<UserDashboard> {
               const SizedBox(height: 12),
             ],
 
+            // ✅ CHAT BUTTON - ADDED HERE (BEFORE the upload buttons)
+            // This will show for ALL requirements regardless of status
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _openChat(req),
+                icon: const Icon(Icons.chat),
+                label: const Text('Chat with Admin'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.teal,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
             if (!isComplete)
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -2281,35 +2356,37 @@ class _UserDashboardState extends State<UserDashboard> {
                             ),
                             if (req.attachments.isNotEmpty || hasPendingUploads) ...[
                               const SizedBox(width: 8),
-                              ElevatedButton.icon(
-                                onPressed: () async {
-                                  if (isSubmitted) {
-                                    await reqProvider.updateRequirement(req.id, req.attachments);
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Requirement updated successfully!'),
-                                          backgroundColor: Colors.blue,
-                                        ),
-                                      );
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () async {
+                                    if (isSubmitted) {
+                                      await reqProvider.updateRequirement(req.id, req.attachments);
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Requirement updated successfully!'),
+                                            backgroundColor: Colors.blue,
+                                          ),
+                                        );
+                                      }
+                                    } else {
+                                      await reqProvider.submitRequirement(req.id, req.attachments);
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Requirement submitted for review!'),
+                                            backgroundColor: Colors.green,
+                                          ),
+                                        );
+                                      }
                                     }
-                                  } else {
-                                    await reqProvider.submitRequirement(req.id, req.attachments);
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Requirement submitted for review!'),
-                                          backgroundColor: Colors.green,
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
-                                icon: Icon(isSubmitted ? Icons.update : Icons.send),
-                                label: Text(isSubmitted ? 'Update' : 'Submit'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: isSubmitted ? Colors.blue : Colors.green,
-                                  foregroundColor: Colors.white,
+                                  },
+                                  icon: Icon(isSubmitted ? Icons.update : Icons.send),
+                                  label: Text(isSubmitted ? 'Update' : 'Submit'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isSubmitted ? Colors.blue : Colors.green,
+                                    foregroundColor: Colors.white,
+                                  ),
                                 ),
                               ),
                             ],

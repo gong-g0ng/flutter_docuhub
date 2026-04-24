@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/user.dart';
 import '../models/requirement.dart';
+import '../models/chat_message.dart'; // Add this import
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -413,4 +414,140 @@ class FirestoreService {
   }
   
   // ==================== END USER MANAGEMENT ====================
+
+  // ==================== CHAT METHODS ====================
+  
+  // Create or get existing chat for a requirement
+  Future<String> getOrCreateChat(String requirementId, String studentId, String adminId) async {
+    try {
+      // Check if chat already exists
+      final existingChat = await _db
+          .collection('chats')
+          .where('requirementId', isEqualTo: requirementId)
+          .get();
+      
+      if (existingChat.docs.isNotEmpty) {
+        return existingChat.docs.first.id;
+      }
+      
+      // Create new chat
+      final chatRef = _db.collection('chats').doc();
+      await chatRef.set({
+        'requirementId': requirementId,
+        'studentId': studentId,
+        'adminId': adminId,
+        'createdAt': FieldValue.serverTimestamp(),
+        'lastMessage': '',
+        'lastMessageTime': FieldValue.serverTimestamp(),
+      });
+      
+      // Update requirement with chatId
+      await _db
+          .collection('users')
+          .doc(studentId)
+          .collection('requirements')
+          .doc(requirementId)
+          .update({'chatId': chatRef.id});
+      
+      return chatRef.id;
+    } catch (e) {
+      print('Error creating chat: $e');
+      rethrow;
+    }
+  }
+  
+  // Send a message
+  Future<void> sendMessage(String chatId, String message, String senderId, String senderName, String senderRole) async {
+    try {
+      final messageRef = _db.collection('chats').doc(chatId).collection('messages').doc();
+      
+      await messageRef.set({
+        'message': message,
+        'senderId': senderId,
+        'senderName': senderName,
+        'senderRole': senderRole,
+        'timestamp': FieldValue.serverTimestamp(),
+        'isRead': false,
+      });
+      
+      // Update last message in chat
+      await _db.collection('chats').doc(chatId).update({
+        'lastMessage': message,
+        'lastMessageTime': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      print('Error sending message: $e');
+      rethrow;
+    }
+  }
+  
+  // Get messages stream for a chat
+  Stream<List<ChatMessage>> getMessages(String chatId) {
+    return _db
+        .collection('chats')
+        .doc(chatId)
+        .collection('messages')
+        .orderBy('timestamp', descending: false)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => ChatMessage.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+            .toList());
+  }
+  
+  // Mark messages as read
+  Future<void> markMessagesAsRead(String chatId, String userId) async {
+    try {
+      final messages = await _db
+          .collection('chats')
+          .doc(chatId)
+          .collection('messages')
+          .where('isRead', isEqualTo: false)
+          .where('senderId', isNotEqualTo: userId)
+          .get();
+      
+      final batch = _db.batch();
+      for (final doc in messages.docs) {
+        batch.update(doc.reference, {'isRead': true});
+      }
+      await batch.commit();
+    } catch (e) {
+      print('Error marking messages as read: $e');
+    }
+  }
+  
+  // Get unread message count for a user
+  Future<int> getUnreadMessageCount(String userId, String role) async {
+    try {
+      // Find all requirements for this user
+      final requirementsQuery = await _db
+          .collection('users')
+          .doc(userId)
+          .collection('requirements')
+          .get();
+      
+      int unreadCount = 0;
+      
+      for (final reqDoc in requirementsQuery.docs) {
+        final chatId = reqDoc.data()['chatId'];
+        if (chatId != null) {
+          final unreadMessages = await _db
+              .collection('chats')
+              .doc(chatId)
+              .collection('messages')
+              .where('isRead', isEqualTo: false)
+              .where('senderRole', isNotEqualTo: role)
+              .get();
+          
+          unreadCount += unreadMessages.docs.length;
+        }
+      }
+      
+      return unreadCount;
+    } catch (e) {
+      print('Error getting unread count: $e');
+      return 0;
+    }
+  }
+  
+  // ==================== END CHAT METHODS ====================
 }

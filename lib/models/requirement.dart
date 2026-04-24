@@ -19,6 +19,9 @@ class Requirement {
   final String? priority; // 'low', 'normal', 'urgent'
   final String? studentNote; // Optional note from student
   final bool isStudentInitiatedRequest; // Whether student requested this
+  
+  // NEW: Chat field - links to chat thread for this requirement
+  final String? chatId; // Chat thread ID for messages between student and admin
 
   Requirement({
     required this.id,
@@ -39,6 +42,9 @@ class Requirement {
     this.priority,
     this.studentNote,
     this.isStudentInitiatedRequest = false,
+    
+    // NEW: Chat field
+    this.chatId,
   });
 
   factory Requirement.fromMap(Map<String, dynamic> data, String id) {
@@ -69,6 +75,9 @@ class Requirement {
       priority: data['priority'],
       studentNote: data['studentNote'],
       isStudentInitiatedRequest: data['isStudentInitiatedRequest'] ?? false,
+      
+      // NEW: Chat field
+      chatId: data['chatId'], // Add this line
     );
   }
 
@@ -93,6 +102,9 @@ class Requirement {
       'priority': priority,
       'studentNote': studentNote,
       'isStudentInitiatedRequest': isStudentInitiatedRequest,
+      
+      // NEW: Chat field
+      if (chatId != null) 'chatId': chatId, // Add this line (only if not null)
     };
   }
 
@@ -114,6 +126,7 @@ class Requirement {
     String? priority,
     String? studentNote,
     bool? isStudentInitiatedRequest,
+    String? chatId, // Add this line
   }) {
     return Requirement(
       id: id ?? this.id,
@@ -132,6 +145,7 @@ class Requirement {
       priority: priority ?? this.priority,
       studentNote: studentNote ?? this.studentNote,
       isStudentInitiatedRequest: isStudentInitiatedRequest ?? this.isStudentInitiatedRequest,
+      chatId: chatId ?? this.chatId, // Add this line
     );
   }
 

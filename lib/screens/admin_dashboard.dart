@@ -7,6 +7,7 @@ import '../services/firestore_service.dart';
 import '../models/user.dart' as app_model;
 import '../models/requirement.dart';
 import '../screens/login_screen.dart';
+import 'chat_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -49,6 +50,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
     super.initState();
     _loadStudentRequests();
   }
+
+  void _openChat(Requirement req, app_model.User student) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ChatScreen(
+        requirementId: req.id,
+        requirementName: req.name,
+        studentId: student.id,
+        studentName: student.name,
+      ),
+    ),
+  );
+}
 
 void _updateFilteredUsers() {
   setState(() {
@@ -240,6 +255,8 @@ void _updateFilteredUsers() {
       ),
     );
   }
+
+  
 
   Widget _buildBase64ImageViewer(String dataUrl, String documentName) {
     try {
@@ -1321,86 +1338,100 @@ String _getSelectedStudentName() {
   }
 
   Widget _buildRequirementItem(Requirement req, RequirementsProvider reqProvider, bool isSmallScreen) {
-    final isStudentRequested = req.type == 'student_requested';
+  final isStudentRequested = req.type == 'student_requested';
+  
+  // Get the student user for this requirement - FIXED VERSION
+  app_model.User? student;
+  if (_allUsers.isNotEmpty) {
+    student = _allUsers.firstWhere(
+      (u) => u.id == req.userId,
+      orElse: () => _allUsers[0],
+    );
+  }
+  
+  // If no student found, return empty widget
+  if (student == null) {
+    return const SizedBox.shrink();
+  }
 
-    return Padding(
-      padding: EdgeInsets.all(isSmallScreen ? 8.0 : 12.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildRequirementHeader(req, isSmallScreen, isStudentRequested),
-          SizedBox(height: isSmallScreen ? 4 : 6),
-          _buildDateInfo(req, isSmallScreen),
+  return Padding(
+    padding: EdgeInsets.all(isSmallScreen ? 8.0 : 12.0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildRequirementHeader(req, isSmallScreen, isStudentRequested),
+        SizedBox(height: isSmallScreen ? 4 : 6),
+        _buildDateInfo(req, isSmallScreen),
 
-          if (isStudentRequested && req.studentRequestedDueDate != null) ...[
-            const SizedBox(height: 8),
-            _buildStudentRequestedInfo(req),
-          ],
+        if (isStudentRequested && req.studentRequestedDueDate != null) ...[
+          const SizedBox(height: 8),
+          _buildStudentRequestedInfo(req),
+        ],
 
-          if (req.attachments.isNotEmpty) ...[
-            SizedBox(height: isSmallScreen ? 6 : 8),
-            Row(
+        if (req.attachments.isNotEmpty) ...[
+          SizedBox(height: isSmallScreen ? 6 : 8),
+          Row(
+            children: [
+              Icon(Icons.attachment, size: isSmallScreen ? 16 : 18, color: Colors.blue),
+              SizedBox(width: 4),
+              Text(
+                '${req.attachments.length} document(s) uploaded',
+                style: TextStyle(
+                  fontSize: isSmallScreen ? 12 : 14,
+                  color: Colors.blue,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () => _viewAttachments(req.attachments, req.name),
+                child: Text(
+                  'View Documents',
+                  style: TextStyle(fontSize: isSmallScreen ? 12 : 14),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (req.comments.isNotEmpty) ...[
+          SizedBox(height: isSmallScreen ? 6 : 8),
+          _buildCommentsSection(req, isSmallScreen),
+        ],
+
+        if (isStudentRequested && req.studentNote != null && req.studentNote!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.purple[50],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.attachment, size: isSmallScreen ? 16 : 18, color: Colors.blue),
-                SizedBox(width: 4),
-                Text(
-                  '${req.attachments.length} document(s) uploaded',
+                const Text(
+                  'Student Note:',
                   style: TextStyle(
-                    fontSize: isSmallScreen ? 12 : 14,
-                    color: Colors.blue,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    color: Colors.purple,
                   ),
                 ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => _viewAttachments(req.attachments, req.name),
-                  child: Text(
-                    'View Documents',
-                    style: TextStyle(fontSize: isSmallScreen ? 12 : 14),
-                  ),
+                const SizedBox(height: 4),
+                Text(
+                  req.studentNote!,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ],
             ),
-          ],
-          if (req.comments.isNotEmpty) ...[
-            SizedBox(height: isSmallScreen ? 6 : 8),
-            _buildCommentsSection(req, isSmallScreen),
-          ],
-
-          if (isStudentRequested && req.studentNote != null && req.studentNote!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.purple[50],
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Student Note:',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: Colors.purple,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    req.studentNote!,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          SizedBox(height: isSmallScreen ? 8 : 12),
-          _buildActionButtons(req, reqProvider, isSmallScreen),
+          ),
         ],
-      ),
-    );
-  }
+
+        SizedBox(height: isSmallScreen ? 8 : 12),
+        _buildActionButtons(req, reqProvider, isSmallScreen, student),
+      ],
+    ),
+  );
+}
 
   Widget _buildRequirementHeader(Requirement req, bool isSmallScreen, bool isStudentRequested) {
     if (isSmallScreen) {
@@ -1536,131 +1567,146 @@ String _getSelectedStudentName() {
     );
   }
 
-  Widget _buildActionButtons(Requirement req, RequirementsProvider reqProvider, bool isSmallScreen) {
-    if (isSmallScreen) {
-      return _buildSmallScreenActions(req, reqProvider);
-    } else {
-      return _buildLargeScreenActions(req, reqProvider);
-    }
+  Widget _buildActionButtons(Requirement req, RequirementsProvider reqProvider, bool isSmallScreen, app_model.User student) {
+  if (isSmallScreen) {
+    return _buildSmallScreenActions(req, reqProvider, student);
+  } else {
+    return _buildLargeScreenActions(req, reqProvider, student);
   }
-
-  Widget _buildSmallScreenActions(Requirement req, RequirementsProvider reqProvider) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _buildActionButton(
-              icon: Icons.comment,
-              color: Colors.blue,
-              tooltip: 'Add Comment',
-              onPressed: () => _showAddCommentDialog(context, reqProvider, req.id),
-              isSmallScreen: true,
-            ),
-            if (req.attachments.isNotEmpty)
-              _buildActionButton(
-                icon: Icons.attachment,
-                color: Colors.purple,
-                tooltip: 'View Documents',
-                onPressed: () => _viewAttachments(req.attachments, req.name),
-                isSmallScreen: true,
-              ),
-            _buildActionButton(
-              icon: Icons.edit,
-              color: Colors.orange,
-              tooltip: 'Edit Requirement',
-              onPressed: () => _showEditRequirementDialog(context, reqProvider, req.id, req.name),
-              isSmallScreen: true,
-            ),
-          ],
-        ),
-        SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            if (req.status != 'complete')
-              _buildActionButton(
-                icon: Icons.check_circle,
-                color: Colors.green,
-                tooltip: 'Mark as Complete',
-                onPressed: () => _markAsComplete(context, reqProvider, req.id, req.name),
-                isSmallScreen: true,
-              ),
-            if (req.status == 'complete')
-              _buildActionButton(
-                icon: Icons.pending,
-                color: Colors.orange,
-                tooltip: 'Mark as Pending',
-                onPressed: () => _markAsPending(context, reqProvider, req.id, req.name),
-                isSmallScreen: true,
-              ),
-            _buildActionButton(
-              icon: Icons.delete,
-              color: Colors.red,
-              tooltip: 'Delete Requirement',
-              onPressed: () => _showDeleteConfirmationDialog(context, reqProvider, req.id, req.name),
-              isSmallScreen: true,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLargeScreenActions(Requirement req, RequirementsProvider reqProvider) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      alignment: WrapAlignment.end,
-      children: [
-        _buildActionButton(
-          icon: Icons.comment,
-          color: Colors.blue,
-          tooltip: 'Add Comment',
-          onPressed: () => _showAddCommentDialog(context, reqProvider, req.id),
-          isSmallScreen: false,
-        ),
-        if (req.attachments.isNotEmpty)
+}
+  Widget _buildSmallScreenActions(Requirement req, RequirementsProvider reqProvider, app_model.User student) {
+  return Column(
+    children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          // CHAT BUTTON - ADD THIS
           _buildActionButton(
-            icon: Icons.attachment,
-            color: Colors.purple,
-            tooltip: 'View Documents',
-            onPressed: () => _viewAttachments(req.attachments, req.name),
-            isSmallScreen: false,
+            icon: Icons.chat,
+            color: Colors.teal,
+            tooltip: 'Chat with Student',
+            onPressed: () => _openChat(req, student),
+            isSmallScreen: true,
           ),
-        _buildActionButton(
-          icon: Icons.edit,
-          color: Colors.orange,
-          tooltip: 'Edit Requirement',
-          onPressed: () => _showEditRequirementDialog(context, reqProvider, req.id, req.name),
-          isSmallScreen: false,
-        ),
-        if (req.status != 'complete')
           _buildActionButton(
-            icon: Icons.check_circle,
-            color: Colors.green,
-            tooltip: 'Mark as Complete',
-            onPressed: () => _markAsComplete(context, reqProvider, req.id, req.name),
-            isSmallScreen: false,
+            icon: Icons.comment,
+            color: Colors.blue,
+            tooltip: 'Add Comment',
+            onPressed: () => _showAddCommentDialog(context, reqProvider, req.id),
+            isSmallScreen: true,
           ),
-        if (req.status == 'complete')
+          if (req.attachments.isNotEmpty)
+            _buildActionButton(
+              icon: Icons.attachment,
+              color: Colors.purple,
+              tooltip: 'View Documents',
+              onPressed: () => _viewAttachments(req.attachments, req.name),
+              isSmallScreen: true,
+            ),
           _buildActionButton(
-            icon: Icons.pending,
+            icon: Icons.edit,
             color: Colors.orange,
-            tooltip: 'Mark as Pending',
-            onPressed: () => _markAsPending(context, reqProvider, req.id, req.name),
-            isSmallScreen: false,
+            tooltip: 'Edit Requirement',
+            onPressed: () => _showEditRequirementDialog(context, reqProvider, req.id, req.name),
+            isSmallScreen: true,
           ),
+        ],
+      ),
+      SizedBox(height: 8),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          if (req.status != 'complete')
+            _buildActionButton(
+              icon: Icons.check_circle,
+              color: Colors.green,
+              tooltip: 'Mark as Complete',
+              onPressed: () => _markAsComplete(context, reqProvider, req.id, req.name),
+              isSmallScreen: true,
+            ),
+          if (req.status == 'complete')
+            _buildActionButton(
+              icon: Icons.pending,
+              color: Colors.orange,
+              tooltip: 'Mark as Pending',
+              onPressed: () => _markAsPending(context, reqProvider, req.id, req.name),
+              isSmallScreen: true,
+            ),
+          _buildActionButton(
+            icon: Icons.delete,
+            color: Colors.red,
+            tooltip: 'Delete Requirement',
+            onPressed: () => _showDeleteConfirmationDialog(context, reqProvider, req.id, req.name),
+            isSmallScreen: true,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+  Widget _buildLargeScreenActions(Requirement req, RequirementsProvider reqProvider, app_model.User student) {
+  return Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    alignment: WrapAlignment.end,
+    children: [
+      // CHAT BUTTON - ADD THIS
+      _buildActionButton(
+        icon: Icons.chat,
+        color: Colors.teal,
+        tooltip: 'Chat with Student',
+        onPressed: () => _openChat(req, student),
+        isSmallScreen: false,
+      ),
+      _buildActionButton(
+        icon: Icons.comment,
+        color: Colors.blue,
+        tooltip: 'Add Comment',
+        onPressed: () => _showAddCommentDialog(context, reqProvider, req.id),
+        isSmallScreen: false,
+      ),
+      if (req.attachments.isNotEmpty)
         _buildActionButton(
-          icon: Icons.delete,
-          color: Colors.red,
-          tooltip: 'Delete Requirement',
-          onPressed: () => _showDeleteConfirmationDialog(context, reqProvider, req.id, req.name),
+          icon: Icons.attachment,
+          color: Colors.purple,
+          tooltip: 'View Documents',
+          onPressed: () => _viewAttachments(req.attachments, req.name),
           isSmallScreen: false,
         ),
-      ],
-    );
-  }
+      _buildActionButton(
+        icon: Icons.edit,
+        color: Colors.orange,
+        tooltip: 'Edit Requirement',
+        onPressed: () => _showEditRequirementDialog(context, reqProvider, req.id, req.name),
+        isSmallScreen: false,
+      ),
+      if (req.status != 'complete')
+        _buildActionButton(
+          icon: Icons.check_circle,
+          color: Colors.green,
+          tooltip: 'Mark as Complete',
+          onPressed: () => _markAsComplete(context, reqProvider, req.id, req.name),
+          isSmallScreen: false,
+        ),
+      if (req.status == 'complete')
+        _buildActionButton(
+          icon: Icons.pending,
+          color: Colors.orange,
+          tooltip: 'Mark as Pending',
+          onPressed: () => _markAsPending(context, reqProvider, req.id, req.name),
+          isSmallScreen: false,
+        ),
+      _buildActionButton(
+        icon: Icons.delete,
+        color: Colors.red,
+        tooltip: 'Delete Requirement',
+        onPressed: () => _showDeleteConfirmationDialog(context, reqProvider, req.id, req.name),
+        isSmallScreen: false,
+      ),
+    ],
+  );
+}
 
   Widget _buildStatusChip(String status, bool isSmallScreen) {
     Color chipColor;
